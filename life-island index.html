@@ -1,0 +1,1684 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>我的生活群島 V2｜My Life Archipelago</title>
+  <!-- 引入 Three.js 與 OrbitControls -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+  <style>
+    /* =========================================
+       繪本插畫風全域變數與基礎設定
+       ========================================= */
+    :root {
+      --bg-day: #FAF6EE;
+      --bg-night: #1D2436;
+      --paper-bg: #FFFDF8;
+      --ink-color: #3D352E;
+      --ink-light: #7A6F66;
+      --border-line: #4A3F35;
+      --shadow-hard: 4px 4px 0px rgba(74, 63, 53, 0.18);
+      --accent-vlog: #E6C79C;
+      --accent-beauty: #E8B4BC;
+      --accent-study: #9EB8A0;
+      --accent-travel: #96B8C8;
+      --accent-guestbook: #F4D58D;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+      font-family: "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif;
+      background-color: var(--bg-day);
+      color: var(--ink-color);
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+      transition: background-color 0.6s ease;
+    }
+
+    body.night-mode {
+      background-color: var(--bg-night);
+    }
+
+    /* 3D 畫布容器 */
+    #canvas-container {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      z-index: 1;
+      cursor: grab;
+    }
+    #canvas-container:active {
+      cursor: grabbing;
+    }
+
+    /* =========================================
+       頂部漂浮控制列（繪本手繪邊框風）
+       ========================================= */
+    .top-bar {
+      position: fixed;
+      top: 16px;
+      left: 16px;
+      right: 16px;
+      z-index: 10;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      pointer-events: none;
+      gap: 10px;
+    }
+
+    .brand-badge {
+      pointer-events: auto;
+      background: var(--paper-bg);
+      border: 2px solid var(--border-line);
+      border-radius: 18px 22px 16px 20px;
+      padding: 10px 16px;
+      box-shadow: var(--shadow-hard);
+    }
+
+    .brand-badge h1 {
+      font-size: 1.12rem;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-badge p {
+      font-size: 0.76rem;
+      color: var(--ink-light);
+      margin-top: 3px;
+    }
+
+    .top-controls {
+      pointer-events: auto;
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      max-width: 65vw;
+    }
+
+    .pill-btn {
+      background: var(--paper-bg);
+      color: var(--ink-color);
+      border: 2px solid var(--border-line);
+      border-radius: 999px;
+      padding: 8px 13px;
+      font-size: 0.82rem;
+      font-weight: 700;
+      cursor: pointer;
+      box-shadow: var(--shadow-hard);
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      transition: transform 0.15s ease, background-color 0.2s ease;
+      white-space: nowrap;
+    }
+
+    .pill-btn:hover {
+      transform: translateY(-2px);
+      background: #FFF7E6;
+    }
+
+    .pill-btn:active {
+      transform: translateY(1px);
+    }
+
+    /* =========================================
+       底部島嶼快速導覽列
+       ========================================= */
+    .island-nav {
+      position: fixed;
+      bottom: 18px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 10;
+      display: flex;
+      gap: 8px;
+      background: rgba(255, 253, 248, 0.94);
+      backdrop-filter: blur(6px);
+      padding: 8px 12px;
+      border: 2px solid var(--border-line);
+      border-radius: 999px;
+      box-shadow: var(--shadow-hard);
+      max-width: 95vw;
+      overflow-x: auto;
+    }
+
+    .nav-chip {
+      border: 1.5px solid var(--border-line);
+      background: #FFFFFF;
+      color: var(--ink-color);
+      border-radius: 999px;
+      padding: 6px 12px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      transition: all 0.2s ease;
+    }
+
+    .nav-chip .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      border: 1px solid var(--border-line);
+    }
+
+    .nav-chip.active {
+      background: var(--ink-color);
+      color: #FFFDF8;
+    }
+
+    /* =========================================
+       側邊／底部卡片抽屜面板（含一般島嶼＆燈塔帳篷留言板）
+       ========================================= */
+    .drawer {
+      position: fixed;
+      top: 82px;
+      right: 18px;
+      bottom: 80px;
+      width: 400px;
+      max-width: calc(100vw - 36px);
+      background: var(--paper-bg);
+      border: 2.5px solid var(--border-line);
+      border-radius: 24px 20px 26px 22px;
+      box-shadow: 6px 6px 0px rgba(74, 63, 53, 0.22);
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      transform: translateX(120%);
+      opacity: 0;
+      pointer-events: none;
+      transition: transform 0.4s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.3s ease;
+    }
+
+    .drawer.open {
+      transform: translateX(0);
+      opacity: 1;
+      pointer-events: auto;
+    }
+
+    .drawer-header {
+      padding: 16px 20px 14px;
+      border-bottom: 2px dashed rgba(74, 63, 53, 0.25);
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+    }
+
+    .island-tag {
+      display: inline-block;
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      border: 1.5px solid var(--border-line);
+      margin-bottom: 6px;
+    }
+
+    .drawer-header h2 {
+      font-size: 1.22rem;
+      font-weight: 800;
+    }
+
+    .drawer-header p {
+      font-size: 0.83rem;
+      color: var(--ink-light);
+      margin-top: 4px;
+      line-height: 1.5;
+    }
+
+    .close-btn {
+      background: #F4ECE1;
+      border: 2px solid var(--border-line);
+      border-radius: 50%;
+      width: 34px;
+      height: 34px;
+      font-size: 1rem;
+      font-weight: 800;
+      cursor: pointer;
+      flex-shrink: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .drawer-body {
+      padding: 16px 20px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 13px;
+    }
+
+    /* 單張手繪筆記卡片 */
+    .story-card {
+      background: #FFFFFF;
+      border: 2px solid var(--border-line);
+      border-radius: 16px;
+      padding: 14px 16px;
+      box-shadow: 3px 3px 0px rgba(74, 63, 53, 0.12);
+      position: relative;
+      transition: transform 0.15s ease;
+    }
+
+    .story-card:hover {
+      transform: translateY(-2px);
+    }
+
+    .story-card h3 {
+      font-size: 0.98rem;
+      font-weight: 800;
+      margin-bottom: 6px;
+      padding-right: 24px;
+      line-height: 1.4;
+    }
+
+    .story-card p {
+      font-size: 0.85rem;
+      color: var(--ink-light);
+      line-height: 1.55;
+      margin-bottom: 10px;
+    }
+
+    .card-meta {
+      font-size: 0.74rem;
+      color: #9C8E80;
+      margin-bottom: 8px;
+    }
+
+    .card-footer {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .card-link-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--ink-color);
+      background: #FAF3E3;
+      border: 1.5px solid var(--border-line);
+      padding: 5px 12px;
+      border-radius: 999px;
+      transition: background 0.2s;
+    }
+
+    .card-link-btn:hover {
+      background: #F2E2C4;
+    }
+
+    .delete-card-btn {
+      background: transparent;
+      border: none;
+      color: #B09F91;
+      font-size: 0.78rem;
+      cursor: pointer;
+      padding: 4px;
+    }
+    .delete-card-btn:hover {
+      color: #C95B5B;
+    }
+
+    /* 新增筆記／留言折疊表單 */
+    .add-section {
+      border-top: 2px dashed rgba(74, 63, 53, 0.25);
+      padding: 12px 20px 16px;
+      background: #FBF6EC;
+    }
+
+    .toggle-add-btn {
+      width: 100%;
+      background: #FFFFFF;
+      border: 2px dashed var(--border-line);
+      border-radius: 12px;
+      padding: 8px;
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--ink-color);
+      cursor: pointer;
+    }
+
+    .add-form {
+      display: none;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 10px;
+    }
+
+    .add-form.show {
+      display: flex;
+    }
+
+    .add-form input,
+    .add-form textarea {
+      width: 100%;
+      padding: 8px 11px;
+      border: 1.5px solid var(--border-line);
+      border-radius: 10px;
+      font-size: 0.85rem;
+      font-family: inherit;
+      background: #FFFFFF;
+      color: var(--ink-color);
+      resize: none;
+    }
+
+    .save-card-btn {
+      background: var(--ink-color);
+      color: #FFFDF8;
+      border: none;
+      border-radius: 10px;
+      padding: 9px;
+      font-size: 0.86rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    /* 懸停提示小標籤 */
+    #hover-tooltip {
+      position: fixed;
+      z-index: 15;
+      pointer-events: none;
+      background: var(--paper-bg);
+      border: 2px solid var(--border-line);
+      border-radius: 999px;
+      padding: 5px 12px;
+      font-size: 0.8rem;
+      font-weight: 800;
+      box-shadow: 2px 2px 0px rgba(74, 63, 53, 0.2);
+      opacity: 0;
+      transform: translate(-50%, -135%);
+      transition: opacity 0.15s ease;
+    }
+
+    /* 提示吐司 */
+    #toast {
+      position: fixed;
+      top: 82px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: var(--ink-color);
+      color: #FFFDF8;
+      padding: 8px 18px;
+      border-radius: 999px;
+      font-size: 0.84rem;
+      font-weight: 600;
+      z-index: 50;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.25s ease;
+    }
+    #toast.show {
+      opacity: 1;
+      transform: translateX(-50%) translateY(0);
+    }
+
+    /* =========================================
+       手機版 RWD
+       ========================================= */
+    @media (max-width: 768px) {
+      .brand-badge {
+        padding: 8px 12px;
+      }
+      .brand-badge h1 {
+        font-size: 0.96rem;
+      }
+      .brand-badge p {
+        display: none;
+      }
+      .pill-btn {
+        padding: 7px 10px;
+        font-size: 0.76rem;
+      }
+      .drawer {
+        top: auto;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        width: 100%;
+        max-width: 100%;
+        height: 64vh;
+        border-radius: 26px 26px 0 0;
+        border-bottom: none;
+        transform: translateY(105%);
+      }
+      .drawer.open {
+        transform: translateY(0);
+      }
+      .island-nav {
+        bottom: 12px;
+      }
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 頂部標題與環境／備份控制 -->
+  <header class="top-bar">
+    <div class="brand-badge">
+      <h1>🏝️ 我的生活群島</h1>
+      <p>點小島看筆記・點燈塔或帳篷留便條・點小樹有驚喜</p>
+    </div>
+    <div class="top-controls">
+      <button class="pill-btn" id="btn-sound" title="切換療癒音效">🔔 音效開</button>
+      <button class="pill-btn" id="btn-theme" title="切換早晚光線">☀️ 晨光</button>
+      <button class="pill-btn" id="btn-export" title="匯出 JSON 備份檔">💾 匯出備份</button>
+      <button class="pill-btn" id="btn-import" title="從 JSON 備份檔還原">📂 匯入還原</button>
+      <input type="file" id="file-import" accept=".json,application/json" style="display: none;" />
+      <button class="pill-btn" id="btn-reset" title="回到群島全景">🔭 全景</button>
+    </div>
+  </header>
+
+  <!-- 3D 渲染舞台 -->
+  <main id="canvas-container"></main>
+
+  <!-- 滑鼠懸停提示標籤 -->
+  <div id="hover-tooltip">提示文字</div>
+
+  <!-- 底部快速切換列 -->
+  <nav class="island-nav" aria-label="島嶼快速導覽">
+    <button class="nav-chip" data-target="vlog">
+      <span class="dot" style="background: var(--accent-vlog);"></span>生活 Vlog 島
+    </button>
+    <button class="nav-chip" data-target="beauty">
+      <span class="dot" style="background: var(--accent-beauty);"></span>美妝保養島
+    </button>
+    <button class="nav-chip" data-target="study">
+      <span class="dot" style="background: var(--accent-study);"></span>書桌進修島
+    </button>
+    <button class="nav-chip" data-target="travel">
+      <span class="dot" style="background: var(--accent-travel);"></span>出差旅行島
+    </button>
+    <button class="nav-chip" data-target="guestbook">
+      <span class="dot" style="background: var(--accent-guestbook);"></span>🏕️ 燈塔帳篷留言板
+    </button>
+  </nav>
+
+  <!-- 側邊／底部卡片抽屜 -->
+  <aside class="drawer" id="island-drawer" aria-hidden="true">
+    <div class="drawer-header">
+      <div>
+        <span class="island-tag" id="drawer-tag">主題標籤</span>
+        <h2 id="drawer-title">島嶼標題</h2>
+        <p id="drawer-desc">島嶼簡介文字</p>
+      </div>
+      <button class="close-btn" id="btn-close-drawer" aria-label="關閉面板">✕</button>
+    </div>
+
+    <div class="drawer-body" id="card-list">
+      <!-- 卡片或留言由 JS 動態渲染 -->
+    </div>
+
+    <!-- 新增筆記／留言折疊表單 -->
+    <div class="add-section">
+      <button class="toggle-add-btn" id="btn-toggle-add">＋ 新增一張靈感卡片</button>
+      <form class="add-form" id="add-card-form">
+        <input type="text" id="input-title" placeholder="標題或暱稱" maxlength="40" required />
+        <input type="text" id="input-desc" placeholder="寫一句短評或心情留言" maxlength="100" required />
+        <input type="url" id="input-url" placeholder="外部連結網址（選填）" />
+        <button type="submit" class="save-card-btn" id="btn-submit-form">收錄到小島筆記本</button>
+      </form>
+    </div>
+  </aside>
+
+  <!-- 提示吐司 -->
+  <div id="toast">已儲存</div>
+
+  <script>
+    /* =================================================================
+       1. 預設資料、留言板資料與 LocalStorage 狀態管理
+       ================================================================= */
+    const STORAGE_KEY_DATA = 'my_life_archipelago_v2_data';
+    const STORAGE_KEY_GUESTBOOK = 'my_life_archipelago_v2_guestbook';
+    const STORAGE_KEY_THEME = 'my_life_archipelago_v2_theme';
+
+    // 四座小島座標拉開距離，營造錯落有致的群島空間感
+    const DEFAULT_ISLANDS = {
+      vlog: {
+        id: 'vlog',
+        name: '生活 Vlog 島',
+        tag: '奶油白 × 暖木色',
+        tagColor: '#F3DFC1',
+        badgeHex: '#FAF0DC',
+        desc: '記錄日常光影、週末採買備餐與營火帳篷旁的療癒角落。',
+        pos: { x: -6.2, y: 0.1, z: 0.8 },
+        cameraPos: { x: -6.2, y: 4.8, z: 6.8 },
+        cards: [
+          {
+            title: '週日午後的奶油色廚房備餐',
+            comment: '把一週份的原型食物整理進玻璃保鮮盒，看著冰箱整齊就很安心。',
+            url: 'https://www.youtube.com'
+          },
+          {
+            title: '客廳窗邊的 15 分鐘伸展與滾筒',
+            comment: '下班後放下手機，點一盞暖黃小燈，幫緊繃的肩頸好好放鬆。',
+            url: 'https://www.instagram.com'
+          },
+          {
+            title: '陽台手沖一杯燕麥拿鐵的日常碎片',
+            comment: '不需要特別遠行，在熟悉的晨光裡也能拍出很有溫度的生活感。',
+            url: 'https://www.threads.net'
+          }
+        ]
+      },
+      beauty: {
+        id: 'beauty',
+        name: '美妝保養島',
+        tag: '柔霧粉 × 香檳金',
+        tagColor: '#F5D5DC',
+        badgeHex: '#F7DCE2',
+        desc: '精簡卻有儀式感的梳妝台，收藏真正適合自己的空瓶好物。',
+        pos: { x: -2.1, y: 0.35, z: -1.1 },
+        cameraPos: { x: -2.1, y: 5.0, z: 5.2 },
+        cards: [
+          {
+            title: '換季敏弱肌的「精簡三步驟」修護清單',
+            comment: '拿掉多餘疊擦，只留下溫和潔顏、神經醯胺精華與輕盈乳霜。',
+            url: 'https://www.cosme.net.tw'
+          },
+          {
+            title: '偽素顏通勤妝：5 分鐘好氣色公式',
+            comment: '潤色防曬搭配低飽和玫瑰豆沙唇膏，開會視訊也能自帶柔焦感。',
+            url: 'https://www.youtube.com'
+          },
+          {
+            title: '睡前香檳金木質調護手與髮油儀式',
+            comment: '淡淡的雪松與白茶香氣，是切換成下班休息模式最好的開關。',
+            url: 'https://www.instagram.com'
+          }
+        ]
+      },
+      study: {
+        id: 'study',
+        name: '書桌進修島',
+        tag: '鼠尾草綠',
+        tagColor: '#D6E5D8',
+        badgeHex: '#C6D8C7',
+        desc: '下班後的靜謐書桌時光，累積語言能力、閱讀筆記與長期目標。',
+        pos: { x: 2.1, y: -0.1, z: 1.0 },
+        cameraPos: { x: 2.1, y: 4.6, z: 7.0 },
+        cards: [
+          {
+            title: '每日 30 分鐘法文聽力與單字卡練習',
+            comment: '不求一次背很多，每天通勤與睡前各聽一段對話，語感會慢慢長出來。',
+            url: 'https://www.tv5monde.com'
+          },
+          {
+            title: '我的卡片盒筆記法與週末複盤模板',
+            comment: '把零散靈感整理成可重複使用的知識模組，專案思考更清晰。',
+            url: 'https://www.notion.so'
+          },
+          {
+            title: '《原子習慣》重讀重點：環境設計的力量',
+            comment: '把書本與耳機直接放在書桌正中央，減少啟動學習的阻力。',
+            url: 'https://www.books.com.tw'
+          }
+        ]
+      },
+      travel: {
+        id: 'travel',
+        name: '出差旅行島',
+        tag: '海霧藍',
+        tagColor: '#D3E5EE',
+        badgeHex: '#BDD6E2',
+        desc: '收納登機箱清單、海邊燈塔微風與下一趟遠方的風景座標。',
+        pos: { x: 6.2, y: 0.25, z: -0.7 },
+        cameraPos: { x: 6.2, y: 4.9, z: 5.5 },
+        cards: [
+          {
+            title: '海外商務出差「一咖登機箱」打包術',
+            comment: '按天數分裝壓縮袋加上萬用轉接頭清單，出發前 20 分鐘就能收好。',
+            url: 'https://www.google.com/travel'
+          },
+          {
+            title: '北歐冬季雪國行前保暖分層穿搭筆記',
+            comment: '洋蔥式穿法搭配防滑防水靴，零下十度也能自在欣賞雪景與極光。',
+            url: 'https://www.visitsweden.com'
+          },
+          {
+            title: '歐洲展會拜訪後的咖啡館隨手速寫',
+            comment: '在陌生城市的轉角點一份肉桂捲，記錄下不同文化的工作節奏。',
+            url: 'https://maps.google.com'
+          }
+        ]
+      }
+    };
+
+    const DEFAULT_GUESTBOOK = [
+      {
+        author: '🏝️ 島主隨筆',
+        message: '歡迎來到我的生活群島！點一點島上的帳篷、燈塔或小樹，看看會有什麼驚喜發生～',
+        date: '2026-12-16'
+      },
+      {
+        author: '⛺ 露營小旅人',
+        message: '今天也在四座小島之間散步，書桌島的小檯燈在星夜模式下特別溫暖呢！',
+        date: '2026-12-16'
+      }
+    ];
+
+    let islandsData = JSON.parse(localStorage.getItem(STORAGE_KEY_DATA)) || JSON.parse(JSON.stringify(DEFAULT_ISLANDS));
+    let guestbookData = JSON.parse(localStorage.getItem(STORAGE_KEY_GUESTBOOK)) || JSON.parse(JSON.stringify(DEFAULT_GUESTBOOK));
+    let isNight = localStorage.getItem(STORAGE_KEY_THEME) === 'night';
+    let soundEnabled = true;
+    let activePanelMode = null; // 'vlog' | 'beauty' | 'study' | 'travel' | 'guestbook'
+
+    function saveAllToLocal() {
+      localStorage.setItem(STORAGE_KEY_DATA, JSON.stringify(islandsData));
+      localStorage.setItem(STORAGE_KEY_GUESTBOOK, JSON.stringify(guestbookData));
+    }
+
+    function showToast(msg) {
+      const toast = document.getElementById('toast');
+      toast.textContent = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 2200);
+    }
+
+    /* =================================================================
+       2. Web Audio API 療癒風鈴音效合成器（零外部檔案依賴）
+       ================================================================= */
+    let audioCtx = null;
+
+    function playChime(type = 'sparkle') {
+      if (!soundEnabled) return;
+      try {
+        if (!audioCtx) {
+          audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        }
+        if (audioCtx.state === 'suspended') {
+          audioCtx.resume();
+        }
+        const now = audioCtx.currentTime;
+        const notes = type === 'lighthouse'
+          ? [523.25, 659.25, 783.99, 1046.5] // C5 E5 G5 C6 燈塔清脆和弦
+          : type === 'tent'
+          ? [587.33, 739.99, 880.0] // D5 F#5 A5 帳篷溫暖音階
+          : [659.25, 880.0, 1174.66]; // E5 A5 D6 星星愛心風鈴
+
+        notes.forEach((freq, i) => {
+          const osc = audioCtx.createOscillator();
+          const gain = audioCtx.createGain();
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(freq, now + i * 0.07);
+
+          gain.gain.setValueAtTime(0.001, now + i * 0.07);
+          gain.gain.exponentialRampToValueAtTime(0.11, now + i * 0.07 + 0.02);
+          gain.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.07 + 0.55);
+
+          osc.connect(gain);
+          gain.connect(audioCtx.destination);
+          osc.start(now + i * 0.07);
+          osc.stop(now + i * 0.07 + 0.6);
+        });
+      } catch (e) {
+        // 忽略未互動前的瀏覽器音訊限制
+      }
+    }
+
+    const btnSound = document.getElementById('btn-sound');
+    btnSound.addEventListener('click', () => {
+      soundEnabled = !soundEnabled;
+      btnSound.textContent = soundEnabled ? '🔔 音效開' : '🔕 靜音';
+      if (soundEnabled) playChime('sparkle');
+    });
+
+    /* =================================================================
+       3. 初始化 Three.js 3D 場景、光源與控制器
+       ================================================================= */
+    const container = document.getElementById('canvas-container');
+    const scene = new THREE.Scene();
+
+    const camera = new THREE.PerspectiveCamera(42, window.innerWidth / window.innerHeight, 0.1, 120);
+    const OVERVIEW_CAM = { x: 0, y: 9.2, z: 17.5 };
+    const OVERVIEW_TARGET = { x: 0, y: 0.3, z: 0 };
+    camera.position.set(OVERVIEW_CAM.x, OVERVIEW_CAM.y, OVERVIEW_CAM.z);
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    container.appendChild(renderer.domElement);
+
+    const controls = new THREE.OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.minDistance = 4.5;
+    controls.maxDistance = 28;
+    controls.maxPolarAngle = Math.PI / 2 - 0.06;
+    controls.target.set(OVERVIEW_TARGET.x, OVERVIEW_TARGET.y, OVERVIEW_TARGET.z);
+
+    const hemiLight = new THREE.HemisphereLight(0xFFFDF8, 0xD8CBB8, 0.88);
+    scene.add(hemiLight);
+
+    const dirLight = new THREE.DirectionalLight(0xFFF4E0, 0.95);
+    dirLight.position.set(10, 16, 12);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.width = 1024;
+    dirLight.shadow.mapSize.height = 1024;
+    const d = 12;
+    dirLight.shadow.camera.left = -d;
+    dirLight.shadow.camera.right = d;
+    dirLight.shadow.camera.top = d;
+    dirLight.shadow.camera.bottom = -d;
+    scene.add(dirLight);
+
+    const glowingMaterials = [];
+    const islandGroups = [];
+    const interactiveTargets = []; // 儲存所有可點擊物件（小島、燈塔、帳篷、小樹）
+
+    function mat(colorHex, emissiveHex = 0x000000) {
+      return new THREE.MeshStandardMaterial({
+        color: colorHex,
+        emissive: emissiveHex,
+        emissiveIntensity: 0,
+        flatShading: true,
+        roughness: 0.78,
+        metalness: 0.06
+      });
+    }
+
+    /* =================================================================
+       4. 繪本風 3D 飄浮氣泡標題牌（Canvas Texture Sprite）
+       ================================================================= */
+    function createFloatingSignSprite(titleText, subText, bgColorHex) {
+      const canvas = document.createElement('canvas');
+      canvas.width = 512;
+      canvas.height = 192;
+      const ctx = canvas.getContext('2d');
+
+      // 繪本手繪感陰影與底色
+      ctx.fillStyle = 'rgba(74, 63, 53, 0.22)';
+      roundRect(ctx, 26, 26, 464, 132, 36);
+      ctx.fill();
+
+      ctx.fillStyle = '#FFFDF8';
+      roundRect(ctx, 18, 18, 464, 132, 36);
+      ctx.fill();
+
+      // 頂部主題色條紋膠帶感
+      ctx.fillStyle = bgColorHex;
+      roundRect(ctx, 32, 28, 436, 112, 28);
+      ctx.fill();
+
+      // 手繪深棕邊框
+      ctx.lineWidth = 7;
+      ctx.strokeStyle = '#4A3F35';
+      roundRect(ctx, 18, 18, 464, 132, 36);
+      ctx.stroke();
+
+      // 底部小三角氣泡尖角
+      ctx.beginPath();
+      ctx.moveTo(234, 150);
+      ctx.lineTo(250, 174);
+      ctx.lineTo(266, 150);
+      ctx.closePath();
+      ctx.fillStyle = '#FFFDF8';
+      ctx.fill();
+      ctx.lineWidth = 6;
+      ctx.stroke();
+
+      // 標題文字
+      ctx.fillStyle = '#3D352E';
+      ctx.font = 'bold 42px "PingFang TC", "Microsoft JhengHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(titleText, 250, 72);
+
+      // 副標標籤
+      ctx.fillStyle = '#5C5046';
+      ctx.font = 'bold 24px "PingFang TC", "Microsoft JhengHei", sans-serif';
+      ctx.fillText(subText, 250, 115);
+
+      const texture = new THREE.CanvasTexture(canvas);
+      const spriteMat = new THREE.SpriteMaterial({ map: texture, transparent: true });
+      const sprite = new THREE.Sprite(spriteMat);
+      sprite.scale.set(2.55, 0.96, 1);
+      return sprite;
+    }
+
+    function roundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+
+    /* =================================================================
+       5. 3D 愛心與星星粒子噴發特效（點擊彩蛋）
+       ================================================================= */
+    const activeParticles = [];
+
+    function createParticleTexture(emoji) {
+      const c = document.createElement('canvas');
+      c.width = 128;
+      c.height = 128;
+      const ctx = c.getContext('2d');
+      ctx.font = '90px serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(emoji, 64, 68);
+      return new THREE.CanvasTexture(c);
+    }
+
+    const particleTextures = [
+      createParticleTexture('❤️'),
+      createParticleTexture('✨'),
+      createParticleTexture('💛'),
+      createParticleTexture('🌟')
+    ];
+
+    function spawnBurstParticles(worldPos, count = 10) {
+      for (let i = 0; i < count; i++) {
+        const tex = particleTextures[i % particleTextures.length];
+        const spMat = new THREE.SpriteMaterial({ map: tex, transparent: true, opacity: 1 });
+        const sp = new THREE.Sprite(spMat);
+        sp.position.copy(worldPos);
+        sp.position.y += 0.35;
+        const s = 0.28 + Math.random() * 0.18;
+        sp.scale.set(s, s, 1);
+
+        const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+        const speed = 0.025 + Math.random() * 0.025;
+        scene.add(sp);
+        activeParticles.push({
+          mesh: sp,
+          vx: Math.cos(angle) * speed,
+          vy: 0.045 + Math.random() * 0.03,
+          vz: Math.sin(angle) * speed,
+          life: 1.0
+        });
+      }
+    }
+
+    /* =================================================================
+       6. 打造 4 座拉開距離的浮空小島 ＋ 燈塔、帳篷、小樹微互動
+       ================================================================= */
+    function createIslandBase(islandId, topColor, rockColor, radius = 1.65) {
+      const group = new THREE.Group();
+      const info = islandsData[islandId];
+      group.position.set(info.pos.x, info.pos.y, info.pos.z);
+
+      // 上層平台
+      const topMesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius * 0.96, 0.36, 7), mat(topColor));
+      topMesh.receiveShadow = true;
+      topMesh.castShadow = true;
+      topMesh.userData = { action: 'island', islandId, label: info.name };
+      group.add(topMesh);
+      interactiveTargets.push(topMesh);
+
+      // 下層倒錐岩石
+      const rockMesh = new THREE.Mesh(new THREE.ConeGeometry(radius * 0.94, 1.55, 7), mat(rockColor));
+      rockMesh.rotation.x = Math.PI;
+      rockMesh.position.y = -0.95;
+      rockMesh.castShadow = true;
+      rockMesh.userData = { action: 'island', islandId, label: info.name };
+      group.add(rockMesh);
+      interactiveTargets.push(rockMesh);
+
+      // 3D 飄浮氣泡標題牌（直接懸浮在每座小島上方）
+      const signSprite = createFloatingSignSprite(info.name, info.tag, info.badgeHex);
+      signSprite.position.set(0, 2.35, 0);
+      signSprite.userData = { action: 'island', islandId, label: info.name };
+      group.add(signSprite);
+      interactiveTargets.push(signSprite);
+
+      return group;
+    }
+
+    // 可點擊噴粒子的小樹
+    function addInteractiveTree(parent, x, z, leafColor, scale = 1) {
+      const tree = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.09, 0.36, 5), mat(0x9C7A5B));
+      trunk.position.y = 0.18;
+      trunk.castShadow = true;
+      tree.add(trunk);
+
+      const leaves = new THREE.Mesh(new THREE.DodecahedronGeometry(0.3, 0), mat(leafColor));
+      leaves.position.y = 0.48;
+      leaves.castShadow = true;
+      leaves.userData = { action: 'easter_egg', eggType: 'tree', label: '🌳 點一下搖晃小樹' };
+      tree.add(leaves);
+      interactiveTargets.push(leaves);
+
+      tree.position.set(x, 0.18, z);
+      tree.scale.setScalar(scale);
+      parent.add(tree);
+      return tree;
+    }
+
+    // 互動帳篷（點擊噴粒子 ＋ 開啟留言互動區）
+    function addInteractiveTent(parent, x, z, tentColor = 0xF4B886) {
+      const tentGroup = new THREE.Group();
+      // 三角帳篷主體
+      const tentGeo = new THREE.ConeGeometry(0.45, 0.56, 4);
+      const tentMesh = new THREE.Mesh(tentGeo, mat(tentColor));
+      tentMesh.position.y = 0.28;
+      tentMesh.rotation.y = Math.PI / 4;
+      tentMesh.castShadow = true;
+      tentMesh.userData = { action: 'guestbook', eggType: 'tent', label: '⛺ 旅人帳篷（點擊留言互動）' };
+      tentGroup.add(tentMesh);
+      interactiveTargets.push(tentMesh);
+
+      // 帳篷門簾暖光
+      const doorMat = mat(0xFFE79E, 0xFFAE33);
+      glowingMaterials.push(doorMat);
+      const door = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.32, 3), doorMat);
+      door.position.set(0, 0.16, 0.24);
+      tentGroup.add(door);
+
+      // 營火小石圈與火苗
+      const fireMat = mat(0xFF7B54, 0xFF5500);
+      glowingMaterials.push(fireMat);
+      const fire = new THREE.Mesh(new THREE.DodecahedronGeometry(0.1, 0), fireMat);
+      fire.position.set(0.42, 0.1, 0.28);
+      tentGroup.add(fire);
+
+      tentGroup.position.set(x, 0.18, z);
+      parent.add(tentGroup);
+    }
+
+    // --- 島嶼 1：生活 Vlog 島（奶油白 × 暖木色 + 互動帳篷） ---
+    const vlogIsland = createIslandBase('vlog', 0xFAF0DC, 0xC8A986);
+    const houseBody = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.62, 0.72), mat(0xFFF9EE));
+    houseBody.position.set(-0.35, 0.48, -0.22);
+    houseBody.castShadow = true;
+    vlogIsland.add(houseBody);
+
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.68, 0.45, 4), mat(0xC68B59));
+    roof.position.set(-0.35, 1.0, -0.22);
+    roof.rotation.y = Math.PI / 4;
+    roof.castShadow = true;
+    vlogIsland.add(roof);
+
+    const winMat = mat(0xFFE599, 0xFFAA33);
+    glowingMaterials.push(winMat);
+    const windowMesh = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.22, 0.05), winMat);
+    windowMesh.position.set(-0.35, 0.5, 0.15);
+    vlogIsland.add(windowMesh);
+
+    // 加上可互動的露營小帳篷（留言互動區入口之一）
+    addInteractiveTent(vlogIsland, 0.48, 0.32, 0xE8A87C);
+    addInteractiveTree(vlogIsland, -0.85, 0.55, 0xB8C99A, 0.95);
+    addInteractiveTree(vlogIsland, 0.58, -0.62, 0xD2C49E, 0.85);
+    scene.add(vlogIsland);
+    islandGroups.push({ group: vlogIsland, baseY: islandsData.vlog.pos.y, phase: 0 });
+
+    // --- 島嶼 2：美妝保養島（柔霧粉 × 香檳金） ---
+    const beautyIsland = createIslandBase('beauty', 0xF7DCE2, 0xC89FA8);
+    const mirrorStand = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 0.08, 8), mat(0xDFC18D));
+    mirrorStand.position.set(0, 0.22, -0.18);
+    beautyIsland.add(mirrorStand);
+
+    const mirrorFrame = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.45, 0.08, 12), mat(0xE2C084));
+    mirrorFrame.rotation.x = Math.PI / 2 - 0.15;
+    mirrorFrame.position.set(0, 0.68, -0.18);
+    mirrorFrame.castShadow = true;
+    beautyIsland.add(mirrorFrame);
+
+    const mirrorGlass = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.36, 0.09, 12), mat(0xFFF5F7, 0xFFD1DC));
+    mirrorGlass.rotation.x = Math.PI / 2 - 0.15;
+    mirrorGlass.position.set(0, 0.68, -0.17);
+    glowingMaterials.push(mirrorGlass.material);
+    beautyIsland.add(mirrorGlass);
+
+    const perfume = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.36, 0.22), mat(0xF2B8C6));
+    perfume.position.set(-0.55, 0.36, 0.32);
+    perfume.castShadow = true;
+    beautyIsland.add(perfume);
+
+    const perfumeCap = new THREE.Mesh(new THREE.SphereGeometry(0.12, 7, 7), mat(0xE2C084));
+    perfumeCap.position.set(-0.55, 0.6, 0.32);
+    beautyIsland.add(perfumeCap);
+
+    const lipstickBase = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 0.24, 7), mat(0xE2C084));
+    lipstickBase.position.set(0.55, 0.3, 0.35);
+    beautyIsland.add(lipstickBase);
+
+    const lipstickTip = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.06, 0.14, 7), mat(0xD96B7E));
+    lipstickTip.position.set(0.55, 0.46, 0.35);
+    beautyIsland.add(lipstickTip);
+
+    addInteractiveTree(beautyIsland, 0.78, -0.45, 0xF0B7C4, 0.95);
+    addInteractiveTree(beautyIsland, -0.78, -0.42, 0xF5C9D3, 0.8);
+    scene.add(beautyIsland);
+    islandGroups.push({ group: beautyIsland, baseY: islandsData.beauty.pos.y, phase: 1.5 });
+
+    // --- 島嶼 3：書桌進修島（鼠尾草綠） ---
+    const studyIsland = createIslandBase('study', 0xC6D8C7, 0x8CA18E);
+    const deskTop = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.08, 0.65), mat(0xB9936C));
+    deskTop.position.set(0, 0.54, 0);
+    deskTop.castShadow = true;
+    studyIsland.add(deskTop);
+
+    [[-0.46, -0.25], [0.46, -0.25], [-0.46, 0.25], [0.46, 0.25]].forEach(([lx, lz]) => {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.07, 0.36, 0.07), mat(0x8C6B4B));
+      leg.position.set(lx, 0.35, lz);
+      studyIsland.add(leg);
+    });
+
+    const book1 = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.08, 0.25), mat(0x6D8B74));
+    book1.position.set(-0.22, 0.62, 0.05);
+    book1.rotation.y = 0.2;
+    studyIsland.add(book1);
+
+    const book2 = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.07, 0.22), mat(0xEFEAD8));
+    book2.position.set(-0.22, 0.69, 0.05);
+    book2.rotation.y = -0.15;
+    studyIsland.add(book2);
+
+    const lampStem = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.04, 0.34, 6), mat(0x5F7161));
+    lampStem.position.set(0.32, 0.72, -0.12);
+    studyIsland.add(lampStem);
+
+    const lampShadeMat = mat(0xFFF1B8, 0xFFCC4D);
+    glowingMaterials.push(lampShadeMat);
+    const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.19, 0.22, 7), lampShadeMat);
+    lampShade.position.set(0.32, 0.9, -0.12);
+    studyIsland.add(lampShade);
+
+    addInteractiveTree(studyIsland, -0.82, -0.48, 0x7A9D7E, 1.05);
+    addInteractiveTree(studyIsland, 0.8, 0.48, 0x9BB89E, 0.85);
+    scene.add(studyIsland);
+    islandGroups.push({ group: studyIsland, baseY: islandsData.study.pos.y, phase: 3.1 });
+
+    // --- 島嶼 4：出差旅行島（海霧藍 + 互動燈塔） ---
+    const travelIsland = createIslandBase('travel', 0xBDD6E2, 0x829FAD);
+
+    // 可互動燈塔（點擊噴粒子 ＋ 開啟留言互動區）
+    const lighthouseGroup = new THREE.Group();
+    const lighthouseBase = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.35, 1.05, 7), mat(0xFFFDF9));
+    lighthouseBase.position.y = 0.52;
+    lighthouseBase.castShadow = true;
+    lighthouseBase.userData = { action: 'guestbook', eggType: 'lighthouse', label: '🗼 心願燈塔（點擊留言互動）' };
+    lighthouseGroup.add(lighthouseBase);
+    interactiveTargets.push(lighthouseBase);
+
+    const lighthouseStripe = new THREE.Mesh(new THREE.CylinderGeometry(0.27, 0.3, 0.26, 7), mat(0x7DA7BD));
+    lighthouseStripe.position.y = 0.56;
+    lighthouseStripe.userData = { action: 'guestbook', eggType: 'lighthouse', label: '🗼 心願燈塔（點擊留言互動）' };
+    lighthouseGroup.add(lighthouseStripe);
+    interactiveTargets.push(lighthouseStripe);
+
+    const beaconMat = mat(0xFFE999, 0xFFBB33);
+    glowingMaterials.push(beaconMat);
+    const beacon = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.2, 7), beaconMat);
+    beacon.position.y = 1.15;
+    beacon.userData = { action: 'guestbook', eggType: 'lighthouse', label: '🗼 心願燈塔（點擊留言互動）' };
+    lighthouseGroup.add(beacon);
+    interactiveTargets.push(beacon);
+
+    const lighthouseTop = new THREE.Mesh(new THREE.ConeGeometry(0.24, 0.26, 7), mat(0x5E869C));
+    lighthouseTop.position.y = 1.37;
+    lighthouseGroup.add(lighthouseTop);
+
+    lighthouseGroup.position.set(-0.38, 0.18, -0.2);
+    travelIsland.add(lighthouseGroup);
+
+    // 登機行李箱
+    const suitcase = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.46, 0.22), mat(0xD9A773));
+    suitcase.position.set(0.42, 0.4, 0.32);
+    suitcase.rotation.y = -0.35;
+    suitcase.castShadow = true;
+    travelIsland.add(suitcase);
+
+    addInteractiveTree(travelIsland, 0.68, -0.45, 0x8EB4C4, 0.92);
+    scene.add(travelIsland);
+    islandGroups.push({ group: travelIsland, baseY: islandsData.travel.pos.y, phase: 4.4 });
+
+    /* =================================================================
+       7. 連接四座拉開距離小島的木棧道小橋
+       ================================================================= */
+    const bridgeEdges = [
+      { from: new THREE.Vector3(-4.65, 0.18, 0.1), to: new THREE.Vector3(-3.65, 0.42, -0.4) },
+      { from: new THREE.Vector3(-0.55, 0.42, -0.35), to: new THREE.Vector3(0.55, 0.0, 0.25) },
+      { from: new THREE.Vector3(3.65, 0.0, 0.35), to: new THREE.Vector3(4.65, 0.32, -0.1) }
+    ];
+
+    bridgeEdges.forEach(edge => {
+      const bridgeGroup = new THREE.Group();
+      const steps = 7;
+      for (let i = 1; i < steps; i++) {
+        const t = i / steps;
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(0.24, 0.06, 0.52), mat(0xB8926A));
+        plank.position.lerpVectors(edge.from, edge.to, t);
+        plank.position.y += Math.sin(t * Math.PI) * 0.16;
+        const angle = Math.atan2(edge.to.z - edge.from.z, edge.to.x - edge.from.x);
+        plank.rotation.y = -angle;
+        plank.castShadow = true;
+        plank.receiveShadow = true;
+        bridgeGroup.add(plank);
+      }
+      scene.add(bridgeGroup);
+    });
+
+    /* =================================================================
+       8. 島上散步的小旅人（沿著四座小島與木橋來回漫步）
+       ================================================================= */
+    const traveler = new THREE.Group();
+    // 身體（溫暖米黃小斗篷）
+    const bodyMesh = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.36, 7), mat(0xE8997A));
+    bodyMesh.position.y = 0.24;
+    bodyMesh.castShadow = true;
+    traveler.add(bodyMesh);
+
+    // 頭部
+    const headMesh = new THREE.Mesh(new THREE.SphereGeometry(0.12, 8, 8), mat(0xFFE3C8));
+    headMesh.position.y = 0.48;
+    headMesh.castShadow = true;
+    traveler.add(headMesh);
+
+    // 探險小草帽
+    const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.02, 8), mat(0xF3D299));
+    hatBrim.position.y = 0.57;
+    traveler.add(hatBrim);
+    const hatTop = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.08, 8), mat(0xF3D299));
+    hatTop.position.y = 0.61;
+    traveler.add(hatTop);
+
+    scene.add(traveler);
+
+    // 散步路徑點（依序走過四座島與三座橋）
+    const walkWaypoints = [
+      new THREE.Vector3(-5.8, 0.28, 0.8),
+      new THREE.Vector3(-4.65, 0.28, 0.1),
+      new THREE.Vector3(-3.65, 0.52, -0.4),
+      new THREE.Vector3(-2.1, 0.52, -0.5),
+      new THREE.Vector3(-0.55, 0.52, -0.35),
+      new THREE.Vector3(0.55, 0.1, 0.25),
+      new THREE.Vector3(2.1, 0.1, 0.7),
+      new THREE.Vector3(3.65, 0.1, 0.35),
+      new THREE.Vector3(4.65, 0.42, -0.1),
+      new THREE.Vector3(5.8, 0.42, -0.3)
+    ];
+    let currentWpIndex = 0;
+    let walkDirection = 1; // 1 往右走，-1 往左走
+    traveler.position.copy(walkWaypoints[0]);
+
+    /* =================================================================
+       9. 漂浮小雲朵與早晚光線切換
+       ================================================================= */
+    const clouds = [];
+    function createCloud(x, y, z, scale = 1) {
+      const cloud = new THREE.Group();
+      const cloudMat = mat(0xFFFFFF);
+      [
+        [0, 0, 0, 0.45],
+        [0.38, -0.05, 0.05, 0.34],
+        [-0.38, -0.06, -0.05, 0.32]
+      ].forEach(([px, py, pz, r]) => {
+        const m = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), cloudMat);
+        m.position.set(px, py, pz);
+        cloud.add(m);
+      });
+      cloud.position.set(x, y, z);
+      cloud.scale.setScalar(scale);
+      scene.add(cloud);
+      clouds.push({ mesh: cloud, baseX: x, speed: 0.12 + Math.random() * 0.08 });
+    }
+    createCloud(-7.2, 3.3, -2.8, 1.05);
+    createCloud(-1.2, 3.8, -3.5, 1.15);
+    createCloud(4.8, 3.4, -2.6, 0.95);
+    createCloud(7.6, 2.9, -1.8, 0.85);
+
+    const btnTheme = document.getElementById('btn-theme');
+    function applyTheme() {
+      if (isNight) {
+        document.body.classList.add('night-mode');
+        btnTheme.textContent = '🌙 星夜';
+        hemiLight.color.setHex(0x6B7DB3);
+        hemiLight.groundColor.setHex(0x23293D);
+        hemiLight.intensity = 0.55;
+        dirLight.color.setHex(0x9BB4FF);
+        dirLight.intensity = 0.45;
+        glowingMaterials.forEach(m => (m.emissiveIntensity = 0.98));
+      } else {
+        document.body.classList.remove('night-mode');
+        btnTheme.textContent = '☀️ 晨光';
+        hemiLight.color.setHex(0xFFFDF8);
+        hemiLight.groundColor.setHex(0xD8CBB8);
+        hemiLight.intensity = 0.88;
+        dirLight.color.setHex(0xFFF4E0);
+        dirLight.intensity = 0.95;
+        glowingMaterials.forEach(m => (m.emissiveIntensity = 0.14));
+      }
+      localStorage.setItem(STORAGE_KEY_THEME, isNight ? 'night' : 'day');
+    }
+
+    btnTheme.addEventListener('click', () => {
+      isNight = !isNight;
+      applyTheme();
+      playChime('sparkle');
+    });
+    applyTheme();
+
+    /* =================================================================
+       10. 鏡頭飛行、側邊抽屜（四島卡片 ＆ 燈塔帳篷留言互動區）
+       ================================================================= */
+    let desiredCamPos = new THREE.Vector3(OVERVIEW_CAM.x, OVERVIEW_CAM.y, OVERVIEW_CAM.z);
+    let desiredTarget = new THREE.Vector3(OVERVIEW_TARGET.x, OVERVIEW_TARGET.y, OVERVIEW_TARGET.z);
+    let isTransitioning = false;
+
+    const drawer = document.getElementById('island-drawer');
+    const drawerTag = document.getElementById('drawer-tag');
+    const drawerTitle = document.getElementById('drawer-title');
+    const drawerDesc = document.getElementById('drawer-desc');
+    const cardList = document.getElementById('card-list');
+    const navChips = document.querySelectorAll('.nav-chip');
+    const btnToggleAdd = document.getElementById('btn-toggle-add');
+    const addForm = document.getElementById('add-card-form');
+    const inputTitle = document.getElementById('input-title');
+    const inputDesc = document.getElementById('input-desc');
+    const inputUrl = document.getElementById('input-url');
+    const btnSubmitForm = document.getElementById('btn-submit-form');
+
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;');
+    }
+
+    function renderPanelContent(mode) {
+      cardList.innerHTML = '';
+
+      if (mode === 'guestbook') {
+        // 燈塔＆帳篷留言互動區
+        guestbookData.forEach((item, index) => {
+          const el = document.createElement('article');
+          el.className = 'story-card';
+          el.innerHTML = `
+            <div class="card-meta">${escapeHtml(item.author)} ・ ${escapeHtml(item.date)}</div>
+            <p style="color: var(--ink-color); margin-bottom: 4px;">${escapeHtml(item.message)}</p>
+            <div class="card-footer" style="justify-content: flex-end;">
+              <button class="delete-card-btn" data-index="${index}">刪除</button>
+            </div>
+          `;
+          cardList.appendChild(el);
+        });
+
+        cardList.querySelectorAll('.delete-card-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            guestbookData.splice(Number(btn.dataset.index), 1);
+            saveAllToLocal();
+            renderPanelContent('guestbook');
+            showToast('已刪除該則留言');
+          });
+        });
+      } else {
+        // 一般島嶼卡片清單
+        const data = islandsData[mode];
+        data.cards.forEach((card, index) => {
+          const el = document.createElement('article');
+          el.className = 'story-card';
+          const safeUrl = card.url && card.url.trim() ? card.url : '#';
+          el.innerHTML = `
+            <h3>${escapeHtml(card.title)}</h3>
+            <p>${escapeHtml(card.comment)}</p>
+            <div class="card-footer">
+              <a class="card-link-btn" href="${escapeHtml(safeUrl)}" target="_blank" rel="noopener noreferrer">
+                前往查看 ↗
+              </a>
+              <button class="delete-card-btn" data-index="${index}">刪除</button>
+            </div>
+          `;
+          cardList.appendChild(el);
+        });
+
+        cardList.querySelectorAll('.delete-card-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            islandsData[mode].cards.splice(Number(btn.dataset.index), 1);
+            saveAllToLocal();
+            renderPanelContent(mode);
+            showToast('已移除該張卡片');
+          });
+        });
+      }
+    }
+
+    function openIslandPanel(islandId) {
+      const data = islandsData[islandId];
+      if (!data) return;
+      activePanelMode = islandId;
+
+      desiredCamPos.set(data.cameraPos.x, data.cameraPos.y, data.cameraPos.z);
+      desiredTarget.set(data.pos.x, data.pos.y + 0.4, data.pos.z);
+      isTransitioning = true;
+
+      drawerTag.textContent = data.tag;
+      drawerTag.style.backgroundColor = data.tagColor;
+      drawerTitle.textContent = data.name;
+      drawerDesc.textContent = data.desc;
+
+      btnToggleAdd.textContent = '＋ 在這座島新增一張靈感卡片';
+      inputTitle.placeholder = '卡片標題（必填，例如：週末手沖咖啡）';
+      inputDesc.placeholder = '寫一句短評或心得（必填）';
+      inputUrl.style.display = 'block';
+      btnSubmitForm.textContent = '收錄到小島筆記本';
+
+      renderPanelContent(islandId);
+      addForm.classList.remove('show');
+      drawer.classList.add('open');
+      drawer.setAttribute('aria-hidden', 'false');
+
+      navChips.forEach(chip => chip.classList.toggle('active', chip.dataset.target === islandId));
+    }
+
+    function openGuestbookPanel(focusPos = null) {
+      activePanelMode = 'guestbook';
+      if (focusPos) {
+        desiredCamPos.set(focusPos.x, focusPos.y + 3.8, focusPos.z + 4.8);
+        desiredTarget.set(focusPos.x, focusPos.y + 0.5, focusPos.z);
+        isTransitioning = true;
+      }
+
+      drawerTag.textContent = '燈塔 × 帳篷互動區';
+      drawerTag.style.backgroundColor = '#F4D58D';
+      drawerTitle.textContent = '🏕️ 旅人留言便條板';
+      drawerDesc.textContent = '在營火帳篷與心願燈塔旁，寫下今天的心情便條或給自己的鼓勵吧！';
+
+      btnToggleAdd.textContent = '✍️ 貼上一張新的心情便條';
+      inputTitle.placeholder = '你的暱稱（例如：散步小旅人）';
+      inputDesc.placeholder = '想留下的心情便條或祝福（必填）';
+      inputUrl.style.display = 'none';
+      btnSubmitForm.textContent = '貼上便條紙';
+
+      renderPanelContent('guestbook');
+      addForm.classList.add('show');
+      drawer.classList.add('open');
+      drawer.setAttribute('aria-hidden', 'false');
+
+      navChips.forEach(chip => chip.classList.toggle('active', chip.dataset.target === 'guestbook'));
+    }
+
+    function resetOverview() {
+      activePanelMode = null;
+      desiredCamPos.set(OVERVIEW_CAM.x, OVERVIEW_CAM.y, OVERVIEW_CAM.z);
+      desiredTarget.set(OVERVIEW_TARGET.x, OVERVIEW_TARGET.y, OVERVIEW_TARGET.z);
+      isTransitioning = true;
+
+      drawer.classList.remove('open');
+      drawer.setAttribute('aria-hidden', 'true');
+      navChips.forEach(chip => chip.classList.remove('active'));
+    }
+
+    document.getElementById('btn-reset').addEventListener('click', resetOverview);
+    document.getElementById('btn-close-drawer').addEventListener('click', resetOverview);
+
+    navChips.forEach(chip => {
+      chip.addEventListener('click', () => {
+        const target = chip.dataset.target;
+        if (target === 'guestbook') {
+          openGuestbookPanel();
+        } else {
+          openIslandPanel(target);
+        }
+      });
+    });
+
+    btnToggleAdd.addEventListener('click', () => addForm.classList.toggle('show'));
+
+    addForm.addEventListener('submit', e => {
+      e.preventDefault();
+      if (!activePanelMode) return;
+
+      const val1 = inputTitle.value.trim();
+      const val2 = inputDesc.value.trim();
+      if (!val1 || !val2) return;
+
+      if (activePanelMode === 'guestbook') {
+        const today = new Date().toISOString().slice(0, 10);
+        guestbookData.unshift({
+          author: '✨ ' + val1,
+          message: val2,
+          date: today
+        });
+        saveAllToLocal();
+        renderPanelContent('guestbook');
+        addForm.reset();
+        playChime('tent');
+        showToast('💌 便條紙已貼在燈塔帳篷留言板！');
+      } else {
+        let url = inputUrl.value.trim();
+        if (url && !/^https?:\/\//i.test(url)) url = 'https://' + url;
+        islandsData[activePanelMode].cards.unshift({
+          title: val1,
+          comment: val2,
+          url: url || '#'
+        });
+        saveAllToLocal();
+        renderPanelContent(activePanelMode);
+        addForm.reset();
+        addForm.classList.remove('show');
+        playChime('sparkle');
+        showToast('✨ 已收錄並自動保存！');
+      }
+    });
+
+    /* =================================================================
+       11. 一鍵匯出 JSON 備份檔 ＆ 匯入還原功能
+       ================================================================= */
+    document.getElementById('btn-export').addEventListener('click', () => {
+      const backupPayload = {
+        version: 'v2',
+        exportedAt: new Date().toISOString(),
+        islandsData,
+        guestbookData
+      };
+      const blob = new Blob([JSON.stringify(backupPayload, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `我的生活群島備份_${new Date().toISOString().slice(0, 10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      playChime('sparkle');
+      showToast('💾 已下載群島 JSON 備份檔！');
+    });
+
+    const fileImportInput = document.getElementById('file-import');
+    document.getElementById('btn-import').addEventListener('click', () => {
+      fileImportInput.click();
+    });
+
+    fileImportInput.addEventListener('change', e => {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = evt => {
+        try {
+          const parsed = JSON.parse(evt.target.result);
+          if (parsed.islandsData) {
+            islandsData = parsed.islandsData;
+          }
+          if (parsed.guestbookData) {
+            guestbookData = parsed.guestbookData;
+          }
+          saveAllToLocal();
+          if (activePanelMode) {
+            renderPanelContent(activePanelMode);
+          }
+          playChime('lighthouse');
+          showToast('🎉 備份還原成功！所有卡片與留言已更新');
+        } catch (err) {
+          showToast('⚠️ 檔案格式不正確，請選擇群島 JSON 備份檔');
+        }
+        fileImportInput.value = '';
+      };
+      reader.readAsText(file);
+    });
+
+    /* =================================================================
+       12. Raycaster 互動偵測（小島、燈塔、帳篷、小樹彩蛋）
+       ================================================================= */
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    const tooltip = document.getElementById('hover-tooltip');
+    let pointerDownPos = { x: 0, y: 0 };
+
+    controls.addEventListener('start', () => {
+      isTransitioning = false;
+    });
+
+    function getHitObject(clientX, clientY) {
+      pointer.x = (clientX / window.innerWidth) * 2 - 1;
+      pointer.y = -(clientY / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+      const hits = raycaster.intersectObjects(interactiveTargets, false);
+      return hits.length > 0 ? hits[0] : null;
+    }
+
+    renderer.domElement.addEventListener('pointerdown', e => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    });
+
+    renderer.domElement.addEventListener('pointerup', e => {
+      const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+      if (dist >= 6) return;
+
+      const hit = getHitObject(e.clientX, e.clientY);
+      if (!hit) return;
+
+      const data = hit.object.userData;
+      const worldPoint = new THREE.Vector3();
+      hit.object.getWorldPosition(worldPoint);
+
+      if (data.action === 'guestbook') {
+        // 點擊燈塔或帳篷：噴發愛心星星 ＋ 清脆音效 ＋ 開啟留言板
+        spawnBurstParticles(worldPoint, 14);
+        playChime(data.eggType || 'lighthouse');
+        openGuestbookPanel(worldPoint);
+      } else if (data.action === 'easter_egg') {
+        // 點擊小樹：噴發愛心星星 ＋ 音效 ＋ 彈跳小動畫
+        spawnBurstParticles(worldPoint, 10);
+        playChime('sparkle');
+        hit.object.scale.set(1.25, 1.25, 1.25);
+        setTimeout(() => hit.object.scale.set(1, 1, 1), 220);
+      } else if (data.action === 'island') {
+        openIslandPanel(data.islandId);
+      }
+    });
+
+    renderer.domElement.addEventListener('pointermove', e => {
+      if (e.pointerType === 'touch') return;
+      const hit = getHitObject(e.clientX, e.clientY);
+      if (hit && hit.object.userData.label) {
+        renderer.domElement.style.cursor = 'pointer';
+        tooltip.textContent = hit.object.userData.label;
+        tooltip.style.left = e.clientX + 'px';
+        tooltip.style.top = e.clientY + 'px';
+        tooltip.style.opacity = '1';
+      } else {
+        renderer.domElement.style.cursor = 'grab';
+        tooltip.style.opacity = '0';
+      }
+    });
+
+    /* =================================================================
+       13. 響應式視窗調整與主動畫迴圈
+       ================================================================= */
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    const clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const t = clock.getElapsedTime();
+
+      // 1. 四座小島柔和浮動
+      islandGroups.forEach(item => {
+        item.group.position.y = item.baseY + Math.sin(t * 1.3 + item.phase) * 0.08;
+      });
+
+      // 2. 小旅人在四座小島與木橋之間散步
+      const targetWp = walkWaypoints[currentWpIndex];
+      const stepSpeed = 0.016;
+      const distToWp = traveler.position.distanceTo(targetWp);
+      if (distToWp < 0.06) {
+        currentWpIndex += walkDirection;
+        if (currentWpIndex >= walkWaypoints.length) {
+          currentWpIndex = walkWaypoints.length - 2;
+          walkDirection = -1;
+        } else if (currentWpIndex < 0) {
+          currentWpIndex = 1;
+          walkDirection = 1;
+        }
+      } else {
+        const dir = new THREE.Vector3().subVectors(targetWp, traveler.position).normalize();
+        traveler.position.addScaledVector(dir, stepSpeed);
+        // 走路時可愛上下小跳躍
+        traveler.position.y += Math.abs(Math.sin(t * 10)) * 0.004;
+        traveler.rotation.y = Math.atan2(dir.x, dir.z);
+      }
+
+      // 3. 愛心與星星粒子向上飄散動畫
+      for (let i = activeParticles.length - 1; i >= 0; i--) {
+        const p = activeParticles[i];
+        p.mesh.position.x += p.vx;
+        p.mesh.position.y += p.vy;
+        p.mesh.position.z += p.vz;
+        p.life -= 0.022;
+        p.mesh.material.opacity = Math.max(0, p.life);
+        if (p.life <= 0) {
+          scene.remove(p.mesh);
+          p.mesh.material.dispose();
+          activeParticles.splice(i, 1);
+        }
+      }
+
+      // 4. 雲朵緩慢飄動
+      clouds.forEach(c => {
+        c.mesh.position.x = c.baseX + Math.sin(t * c.speed) * 0.7;
+      });
+
+      // 5. 鏡頭平滑過渡
+      if (isTransitioning) {
+        camera.position.lerp(desiredCamPos, 0.075);
+        controls.target.lerp(desiredTarget, 0.075);
+        if (
+          camera.position.distanceTo(desiredCamPos) < 0.03 &&
+          controls.target.distanceTo(desiredTarget) < 0.03
+        ) {
+          isTransitioning = false;
+        }
+      }
+
+      controls.update();
+      renderer.render(scene, camera);
+    }
+
+    animate();
+  </script>
+</body>
+</html>
